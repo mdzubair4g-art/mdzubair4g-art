@@ -26,30 +26,22 @@
 
 ---
 
-## 🧑‍💻 Who I Am
+## 👨‍💻 Who I Am
 
-<pre>
-const mohammedZubair = {
-  role: "CSE (AI) Student",
-  college: "Ballari Institute of Technology and Management",
-  location: "Ballari, Karnataka, India",
-  internship: "AI/ML Intern — Codomax Digital Solutions",
-  interests: [
-    "Artificial Intelligence",
-    "Machine Learning",
-    "Python Development",
-    "Data Analytics",
-    "Web Development"
-  ],
-  currentlyLearning: [
-    "Machine Learning",
-    "Full-Stack Development",
-    "Applied AI"
-  ],
-  openTo: "AI/ML, Python and Data Analytics internships"
-};
-</pre>
+<div align="center">
+  <img src="https://media.giphy.com/media/qgQUggAC3Pfv687qPC/giphy.gif" width="520" alt="Animated illustration of a developer coding at a computer" />
+</div>
 
+<div align="center">
+
+**Computer Science (AI) Student**  
+Ballari Institute of Technology and Management · Ballari, Karnataka, India
+
+AI/ML Intern at Codomax Digital Solutions
+
+Interested in Artificial Intelligence, Machine Learning, Python development, Data Analytics and Web Development.
+
+</div>
 
 ---
 
