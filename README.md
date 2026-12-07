@@ -28,8 +28,6 @@
 
 ## 🧑‍💻 Who I Am
 
-<img align="right" alt="Mohammed Zubair" width="245" src="images/profile.jpg" />
-
 <pre>
 const mohammedZubair = {
   role: "CSE (AI) Student",
@@ -52,7 +50,6 @@ const mohammedZubair = {
 };
 </pre>
 
-<br clear="right"/>
 
 ---
 
