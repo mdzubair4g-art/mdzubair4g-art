@@ -19,7 +19,7 @@
     <img src="https://img.shields.io/github/followers/mdzubair4g-art?label=Followers&style=flat-square&color=7dd3fc&labelColor=0a2a3a" alt="GitHub followers" />
   </a>
   &nbsp;
-  <a href="https://www.linkedin.com/in/mohammed-zubair-b60912214/">
+  <a href="https://www.linkedin.com/in/mohammed-zubair-b08069383">
     <img src="https://img.shields.io/badge/LinkedIn-Connect-7dd3fc?style=flat-square&logo=linkedin&logoColor=7dd3fc&labelColor=0a2a3a" alt="LinkedIn" />
   </a>
 </div>
@@ -221,7 +221,7 @@ Interested in Artificial Intelligence, Machine Learning, Python development, Dat
     <img src="https://img.shields.io/badge/GitHub-0a2a3a?style=for-the-badge&logo=github&logoColor=7dd3fc" alt="GitHub" />
   </a>
   &nbsp;
-  <a href="https://www.linkedin.com/in/mohammed-zubair-b60912214/">
+  <a href="https://www.linkedin.com/in/mohammed-zubair-b08069383">
     <img src="https://img.shields.io/badge/LinkedIn-0a2a3a?style=for-the-badge&logo=linkedin&logoColor=7dd3fc" alt="LinkedIn" />
   </a>
   &nbsp;
