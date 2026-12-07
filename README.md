@@ -212,6 +212,11 @@ Interested in Artificial Intelligence, Machine Learning, Python development, Dat
 ## 🤝 Connect
 
 <div align="center">
+  <a href="mailto:mdzubair4g@gmail.com">
+    <img src="https://img.shields.io/badge/Email-Contact%20Me-0a2a3a?style=for-the-badge&logo=gmail&logoColor=7dd3fc" alt="Email" />
+  </a>
+  &nbsp;
+
   <a href="https://github.com/mdzubair4g-art">
     <img src="https://img.shields.io/badge/GitHub-0a2a3a?style=for-the-badge&logo=github&logoColor=7dd3fc" alt="GitHub" />
   </a>
