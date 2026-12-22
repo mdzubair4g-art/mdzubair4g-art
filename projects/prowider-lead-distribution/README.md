@@ -229,3 +229,15 @@ After the first deployment, create the PostgreSQL schema and seed the data by ru
 ## Demo scope
 
 This implementation is the mini-version requested by the assignment. The brief permits all eight providers to be displayed in one common dashboard, so separate provider login is not added. Payment is simulated through signed webhook calls rather than a live payment gateway.
+
+## Live demo status (22 December 2026)
+
+- Live application: https://prowider-lead-distribution-mdzubair4g-art.vercel.app
+- Customer enquiry page: https://prowider-lead-distribution-mdzubair4g-art.vercel.app/request-service
+- Provider dashboard: https://prowider-lead-distribution-mdzubair4g-art.vercel.app/dashboard
+- Health endpoint: https://prowider-lead-distribution-mdzubair4g-art.vercel.app/api/health
+- The Production deployment is marked READY by Vercel.
+- The live health endpoint returned HTTP 200 with PostgreSQL connected.
+- The live dashboard API returned all 8 seeded providers. A database check confirmed 3 services, 8 providers, 16 provider-service mappings, 16 allocation rules and 3 allocation cursors.
+
+The assignment's end-to-end POST/concurrency/payment acceptance suite has not been run against the live deployment in this session. Email delivery also requires real provider email addresses plus Resend configuration. Do not interpret a READY build or health check as proof that every acceptance test has passed.
