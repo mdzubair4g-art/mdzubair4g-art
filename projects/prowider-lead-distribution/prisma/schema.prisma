@@ -10,9 +10,10 @@ datasource db {
 model Service {
   id        String             @id
   name      String             @unique
-  providers ProviderService[]
-  leads     Lead[]
-  cursor    AllocationCursor?
+  providers       ProviderService[]
+  leads           Lead[]
+  cursor          AllocationCursor?
+  allocationRules AllocationRule[]
 }
 
 model Provider {
@@ -22,6 +23,7 @@ model Provider {
   active         Boolean            @default(true)
   monthlyQuota   Int                @default(10)
   services       ProviderService[]
+  allocationRules AllocationRule[]
   assignments    LeadAssignment[]
   usage          MonthlyUsage[]
   subscriptions  Subscription[]
@@ -38,17 +40,29 @@ model ProviderService {
   @@id([providerId, serviceId])
 }
 
+model AllocationRule {
+  id         String   @id @default(cuid())
+  serviceId  String
+  providerId String
+  role       String
+  priority   Int
+  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  provider   Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  @@unique([serviceId, providerId])
+  @@index([serviceId, role, priority])
+}
+
 model Lead {
   id               String           @id @default(cuid())
   customerName     String
   mobile           String
   city             String
-  serviceId        String
+  serviceId        String?
   description      String
   allocationStatus String           @default("PENDING_ALLOCATION")
   allocationReason String?
   createdAt        DateTime         @default(now())
-  service          Service          @relation(fields: [serviceId], references: [id])
+  service          Service?         @relation(fields: [serviceId], references: [id])
   assignments      LeadAssignment[]
   @@unique([mobile, serviceId])
   @@index([createdAt])
