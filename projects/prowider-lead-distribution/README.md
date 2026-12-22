@@ -1,106 +1,231 @@
 # Prowider – Lead Generation & Automatic Distribution System
 
-A Next.js + PostgreSQL practical coding assignment implementation. The application lives in this subfolder so the repository's existing root project is not replaced.
+This is the full-stack implementation of the supplied **Full Stack Developer – Practical Coding Assignment**. The application is kept in this folder so the existing files at the root of the GitHub profile repository are not replaced.
 
-## Features mapped to the assignment
+## Technology requirements
 
-- Public customer enquiry form at `/request-service` with server-side validation and a database unique constraint on `(mobile, serviceId)`.
-- Seeds three services and eight providers with the exact service mapping from the brief; each provider starts with a monthly quota of 10.
-- Automatically assigns exactly three providers according to mandatory-provider rules and persistent database-backed rotation cursors.
-- Uses PostgreSQL serializable transactions, conditional quota increments, unique constraints and retries to protect simultaneous submissions.
-- Keeps a lead pending with a recorded reason when a mandatory provider is inactive/out of quota or three eligible providers cannot be selected. No partial assignments are created.
-- Provider dashboard at `/dashboard` with all providers, database-backed quota counts, search, service filter, pagination and five-second polling.
-- Subscription API and signed payment webhook; event IDs are unique and repeated events do not reset quota again.
-- Protected testing panel at `/test-tools` for one/10/20 lead generation, payment simulations, duplicate and invalid webhook tests, quota/pending views, and retry actions.
-- Notification logs preserve assignments when email delivery fails. Optional Resend integration supports actual provider emails when configured.
+- Frontend: Next.js (React).
+- Backend: Next.js API routes.
+- Database: PostgreSQL.
+- ORM: Prisma.
+- Deployment: Vercel.
 
-## Technology
+Application data is stored in PostgreSQL. The application does not use in-memory arrays, JSON files or SQLite as its database.
 
-Next.js App Router, React, PostgreSQL, Prisma ORM. No in-memory, JSON-file or SQLite application storage.
+## Assignment requirements implemented
 
-## Local setup
+### Initial setup – services and providers
 
-1. Install Node.js 20+ and PostgreSQL.
-2. Copy `.env.example` to `.env`.
-3. Set `DATABASE_URL` to your PostgreSQL connection string.
-4. Set long random values for `PAYMENT_WEBHOOK_SECRET` and `TEST_TOOLS_SECRET`. Never commit real secrets.
-5. Run:
+The seed script creates the three services and eight providers. Every provider has a monthly lead quota of 10.
 
-   ```bash
-   npm install
-   npm run db:push
-   npm run db:seed
-   npm run dev
-   ```
+| Provider | Services offered |
+| --- | --- |
+| Provider 1 | Service 1 and Service 3 |
+| Provider 2 | Service 1 and Service 3 |
+| Provider 3 | Service 1 and Service 3 |
+| Provider 4 | Service 1 and Service 3 |
+| Provider 5 | Service 2 and Service 3 |
+| Provider 6 | Service 2 and Service 3 |
+| Provider 7 | Service 2 and Service 3 |
+| Provider 8 | Service 2 and Service 3 |
 
-6. Open `http://localhost:3000`.
+### Feature 1 – customer enquiry form
+
+Page: \`/request-service\`
+
+The form contains Customer Name, Mobile Number, City, Service Type and Description of the Requirement.
+
+The PDF says customers must be able to submit without selecting a service and also specifies a Service Type field. To honor both instructions, Service Type is optional. When a customer selects Service 1, Service 2 or Service 3, allocation starts immediately. When no service is selected, the enquiry is still saved and the allocation process records it as \`PENDING_ALLOCATION\` with the reason that a service type is required to determine routing.
+
+A database unique constraint on \`(mobile, serviceId)\` prevents the same mobile number from creating another enquiry for the same selected service. The same mobile number can submit enquiries for different services. The unique constraint is enforced by PostgreSQL, not only by frontend validation.
+
+### Feature 2 – automatic lead distribution
+
+The allocation rules are stored in PostgreSQL in \`AllocationRule\`; they are not only hard-coded in the application. The seed script saves these exact rules:
+
+| Service | Mandatory providers | Rotating providers selected |
+| --- | --- | --- |
+| Service 1 | Provider 1 | Two from Providers 2, 3 and 4 |
+| Service 2 | Provider 5 | Two from Providers 6, 7 and 8 |
+| Service 3 | Providers 1 and 4 | One from Providers 2, 3, 5, 6, 7 and 8 |
+
+The allocator uses a database-backed \`AllocationCursor\` for persistent rotation. The cursor survives application restarts.
+
+Each completed lead has exactly three distinct \`LeadAssignment\` records. A unique constraint on \`(leadId, providerId)\` prevents the same provider from receiving the same lead twice.
+
+Quota usage is stored per provider and calendar month in \`MonthlyUsage\`. Quota reservations use conditional atomic database updates and enforce a hard maximum of 10 leads per provider per month. Inactive providers are excluded. If a mandatory provider is inactive or has no quota remaining, or there are not enough eligible rotating providers, the lead remains pending and the reason is saved. The assignment transaction creates all three assignments and reserves all three quota slots together, or commits none of them.
+
+### Feature 3 – provider dashboard
+
+Page: \`/dashboard\`
+
+The common dashboard displays all eight providers. Each provider section shows provider name, services offered, monthly quota, total leads received, remaining quota and the received lead list. Each lead displays customer name, mobile number, city, service type, description and date received.
+
+Search, service filtering and pagination are included. Dashboard figures and lead details are read from PostgreSQL.
+
+### Feature 4 – automatic dashboard updates
+
+The dashboard polls the database-backed dashboard API every five seconds. New assignments update the relevant provider's lead list, total lead count and remaining monthly quota without requiring a browser refresh.
+
+### Feature 5 – subscription and payment webhook simulation
+
+The application provides:
+
+- \`POST /api/subscribe\`
+- \`POST /api/webhook/payment-success\`
+- \`/test-tools\` payment simulations
+
+A subscription request creates a pending subscription and a pending payment record. A signed successful webhook activates the subscription, marks the payment successful and resets that provider's current-month usage while keeping the quota at 10. A failed webhook marks the payment and subscription failed.
+
+The webhook signature is HMAC-SHA256 over the exact raw request body using \`PAYMENT_WEBHOOK_SECRET\`. The endpoint compares signatures safely. Each payment event ID is stored under a database unique constraint in \`PaymentEvent\`. Duplicate events return a duplicate result and do not reset quota again. Payment event payloads and processing history remain in the database.
+
+The frontend cannot activate a subscription. Only a valid server-side webhook can do so.
+
+### Feature 6 – database reliability and simultaneous requests
+
+PostgreSQL constraints and transactions protect against simultaneous requests:
+
+- Unique \`(mobile, serviceId)\` on leads.
+- Unique \`(leadId, providerId)\` on assignments.
+- Composite primary key \`(providerId, monthKey)\` on monthly usage.
+- Conditional atomic quota increments.
+- Serializable allocation transactions with retry handling.
+- Persistent cursor updates inside the same transaction as quota reservations and assignments.
+
+The test panel can submit 10 or 20 independent leads concurrently. The output reports distributed, pending and failed results. When the mandatory rules cannot be satisfied, the lead is kept pending rather than partly assigned or routed to an incorrect provider.
+
+### Feature 7 – error handling and recovery
+
+Each provider assignment has a \`NotificationLog\`. A notification failure is recorded with its status, attempt count and last error. The customer lead and its provider assignments remain saved even if email delivery fails. The testing panel provides a retry action. Retrying notifications changes only the notification log and does not create lead assignments again.
+
+To send real email, configure \`RESEND_API_KEY\`, \`FROM_EMAIL\` and provider email addresses in the database. Without those optional email settings, delivery is recorded as failed and remains available for retry testing.
+
+### Feature 8 – testing panel
+
+Page: \`/test-tools\`
+
+The protected panel includes:
+
+- Generate one test lead.
+- Generate 10 leads simultaneously.
+- Generate 20 leads simultaneously.
+- Simulate successful payment.
+- Simulate failed payment.
+- Trigger duplicate webhook events.
+- Test invalid webhook signatures.
+- View provider quotas.
+- View pending lead allocations.
+- Retry failed allocations or notifications.
+
+The panel displays the result returned from each operation. Both the page actions and status API require the server-side \`TEST_TOOLS_SECRET\`. Ordinary visitors without this secret cannot use the test panel or activate subscriptions.
 
 ## Pages
 
 | URL | Purpose |
 | --- | --- |
-| `/` | Project overview |
-| `/request-service` | Customer enquiry form |
-| `/dashboard` | Common dashboard for all eight providers |
-| `/test-tools` | Protected testing and recovery panel |
+| \`/\` | Project overview |
+| \`/request-service\` | Public customer enquiry form |
+| \`/dashboard\` | Shared dashboard for all eight providers |
+| \`/test-tools\` | Protected testing and recovery panel |
 
 ## API documentation
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | `/api/dashboard` | Dashboard data; accepts `search`, `service`, `page` |
-| POST | `/api/request-service` | Validate and save enquiry, then allocate it |
-| POST | `/api/subscribe` | Create pending subscription/payment; body: `{ "providerId": "provider-1" }` |
-| POST | `/api/webhook/payment-success` | Process signed callback; header: `x-webhook-signature` |
-| GET/POST | `/api/test-tools` | Protected test/status API; header: `x-test-tools-secret` |
-| GET | `/api/health` | Database connectivity check |
+| GET | \`/api/health\` | Check PostgreSQL connectivity |
+| GET | \`/api/dashboard\` | Read dashboard data; accepts \`search\`, \`service\` and \`page\` |
+| POST | \`/api/request-service\` | Validate and save an enquiry, then initiate allocation |
+| POST | \`/api/subscribe\` | Create a pending subscription and payment; body: \`{"providerId":"provider-1"}\` |
+| POST | \`/api/webhook/payment-success\` | Process a signed payment callback; header: \`x-webhook-signature\` |
+| GET | \`/api/test-tools\` | Read protected test status; header: \`x-test-tools-secret\` |
+| POST | \`/api/test-tools\` | Run protected test action; header: \`x-test-tools-secret\` |
 
-The webhook raw JSON body must contain `eventId`, `paymentId`, and `status` (`succeeded` or `failed`). Its HMAC-SHA256 signature is calculated over the exact raw body with `PAYMENT_WEBHOOK_SECRET`. The hexadecimal digest goes in `x-webhook-signature` (or `sha256=<hex>`). Event IDs are unique; invalid signatures are rejected; failed payments do not activate a subscription.
+### Webhook payload example
 
-## Testing panel actions
+\`\`\`json
+{
+  "eventId": "event-unique-id",
+  "paymentId": "payment-id-returned-by-subscribe",
+  "status": "succeeded"
+}
+\`\`\`
 
-POST to `/api/test-tools` with header `x-test-tools-secret` and one of these JSON bodies:
+Send the HMAC-SHA256 digest of the exact raw JSON body in \`x-webhook-signature\`. The shared key is \`PAYMENT_WEBHOOK_SECRET\`. The failed-payment status is \`"failed"\`.
 
-- `{"action":"generate-one"}`
-- `{"action":"generate-10"}`
-- `{"action":"generate-20"}`
-- `{"action":"simulate-success"}`
-- `{"action":"simulate-failure"}`
-- `{"action":"duplicate-webhook"}`
-- `{"action":"invalid-signature"}`
-- `{"action":"retry-allocations"}`
-- `{"action":"retry-notifications"}`
-- `{"action":"status"}`
+### Test-tools action bodies
 
-The UI asks for the same key. Without the server-side secret, test actions are denied. Subscription activation only occurs after a valid signed webhook.
+POST to \`/api/test-tools\` with \`x-test-tools-secret\` and one of these JSON bodies:
+
+\`\`\`json
+{"action":"generate-one"}
+{"action":"generate-10"}
+{"action":"generate-20"}
+{"action":"simulate-success"}
+{"action":"simulate-failure"}
+{"action":"duplicate-webhook"}
+{"action":"invalid-signature"}
+{"action":"retry-allocations"}
+{"action":"retry-notifications"}
+{"action":"status"}
+\`\`\`
 
 ## Database design
 
-- `Service`, `Provider`, `ProviderService`: service catalogue and provider eligibility.
-- `Lead`: customer request, with a composite unique constraint on mobile number and service.
-- `LeadAssignment`: provider delivery, with a unique constraint on lead/provider.
-- `MonthlyUsage`: monthly provider usage and atomic quota checks.
-- `AllocationCursor`: persistent next position in each optional-provider rotation.
-- `Subscription`, `Payment`, `PaymentEvent`: subscription/payment state and webhook history.
-- `NotificationLog`: notification status, retry attempts and recorded errors.
+| Model | Purpose |
+| --- | --- |
+| \`Service\` | The three service types |
+| \`Provider\` | Eight providers, active status and monthly quota |
+| \`ProviderService\` | Provider-to-service mapping |
+| \`AllocationRule\` | Persistent mandatory and rotation provider rules |
+| \`AllocationCursor\` | Persistent rotation position per service |
+| \`Lead\` | Customer enquiries and pending/distributed status |
+| \`LeadAssignment\` | The three provider assignments for each distributed lead |
+| \`MonthlyUsage\` | Monthly quota usage for each provider |
+| \`Subscription\` | Provider subscription status |
+| \`Payment\` | Pending, successful or failed payment record |
+| \`PaymentEvent\` | Unique webhook event and payload history |
+| \`NotificationLog\` | Notification status, retry attempts and errors |
 
-## Allocation and concurrency
+## Local setup
 
-Mandatory providers are checked first. If one is inactive or has exhausted the monthly quota, the lead remains pending and a reason is stored. Remaining providers are chosen using the persisted service rotation cursor. The cursor, all three quota reservations, the three assignments and lead status change happen in one serializable PostgreSQL transaction. Conditional atomic updates protect quota limits; transaction conflicts are retried. The transaction either commits all three assignments or none.
+1. Install Node.js 20 or 22 and PostgreSQL.
+2. Open this project folder in the terminal.
+3. Copy \`.env.example\` to \`.env\`.
+4. Set \`DATABASE_URL\` to your PostgreSQL connection string.
+5. Set strong private values for \`PAYMENT_WEBHOOK_SECRET\` and \`TEST_TOOLS_SECRET\`. Do not commit real secrets.
+6. Install dependencies and set up the database:
 
-## Notifications
+   \`\`\`bash
+   npm install
+   npm run db:push
+   npm run db:seed
+   \`\`\`
 
-The assignment remains saved when email delivery fails. A notification log is created for each provider assignment. For real emails, configure `RESEND_API_KEY`, `FROM_EMAIL`, and provider email addresses in PostgreSQL. Without these values, failed attempts are recorded and retryable in the protected test panel. Notification retries do not create new lead assignments.
+7. Start the app:
 
-## Vercel deployment
+   \`\`\`bash
+   npm run dev
+   \`\`\`
 
-1. Create a hosted PostgreSQL database (for example Neon or Supabase).
-2. Set the Vercel project's **Root Directory** to `projects/prowider-lead-distribution`.
-3. Add `DATABASE_URL`, `PAYMENT_WEBHOOK_SECRET`, and `TEST_TOOLS_SECRET` as Preview and Production environment variables. Add optional Resend variables to enable email.
-4. Deploy the project.
-5. Run `npx prisma db push` and `node prisma/seed.js` against the production database from a trusted local environment using the production `DATABASE_URL`. Never expose the database URL in browser code or commit it.
-6. Verify `/api/health`, submit a test enquiry, and run the testing scenarios.
+8. Open \`http://localhost:3000\`.
 
-## Demo limitations
+## Deployment details
 
-This is a functional practical-assignment demo, not a production multi-tenant provider portal. The supplied brief permits one shared dashboard. Provider login is not required by the brief; test tools are protected by a server-side secret. Actual email sending requires provider email addresses and Resend configuration.
+The project is Vercel-compatible. To deploy from the GitHub repository, configure the Vercel project Root Directory as \`projects/prowider-lead-distribution\`.
+
+Configure these environment variables for the deployment environment:
+
+- \`DATABASE_URL\`
+- \`PAYMENT_WEBHOOK_SECRET\`
+- \`TEST_TOOLS_SECRET\`
+
+Optional email variables:
+
+- \`RESEND_API_KEY\`
+- \`FROM_EMAIL\`
+
+After the first deployment, create the PostgreSQL schema and seed the data by running \`npx prisma db push\` followed by \`node prisma/seed.js\` from this project folder against the deployment database. Verify \`/api/health\`, submit a test enquiry, open the dashboard in another tab and verify its automatic update.
+
+## Demo scope
+
+This implementation is the mini-version requested by the assignment. The brief permits all eight providers to be displayed in one common dashboard, so separate provider login is not added. Payment is simulated through signed webhook calls rather than a live payment gateway.
