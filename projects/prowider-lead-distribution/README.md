@@ -1,6 +1,6 @@
 # Prowider – Lead Generation & Automatic Distribution System
 
-This is the full-stack implementation of the supplied **Full Stack Developer – Practical Coding Assignment**. The application is kept in this folder so the existing files at the root of the GitHub profile repository are not replaced.
+This is the full-stack implementation of the supplied **Full Stack Developer – Practical Coding Assignment**.
 
 ## Technology requirements
 
