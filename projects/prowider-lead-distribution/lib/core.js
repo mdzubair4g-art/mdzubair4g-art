@@ -318,12 +318,8 @@ export async function processPaymentWebhook(rawBody, signature) {
         await tx.payment.update({ where: { id: payment.id }, data: { status: "SUCCEEDED" } });
         await tx.subscription.update({ where: { id: payment.subscriptionId }, data: { status: "ACTIVE" } });
         await tx.provider.update({ where: { id: payment.providerId }, data: { monthlyQuota: 10 } });
-        const monthKey = currentMonthKey();
-        await tx.monthlyUsage.upsert({
-          where: { providerId_monthKey: { providerId: payment.providerId, monthKey } },
-          create: { providerId: payment.providerId, monthKey, used: 0 },
-          update: { used: 0 }
-        });
+        // Restore the provider's monthly quota limit to 10. Do not erase leads
+        // already delivered this month: the 10-lead monthly ceiling still applies.
       } else {
         await tx.payment.update({ where: { id: payment.id }, data: { status: "FAILED" } });
         await tx.subscription.update({ where: { id: payment.subscriptionId }, data: { status: "FAILED" } });
