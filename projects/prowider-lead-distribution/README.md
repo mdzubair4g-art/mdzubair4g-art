@@ -75,7 +75,7 @@ The application provides:
 - \`POST /api/webhook/payment-success\`
 - \`/test-tools\` payment simulations
 
-A subscription request creates a pending subscription and a pending payment record. A signed successful webhook activates the subscription, marks the payment successful and resets that provider's current-month usage while keeping the quota at 10. A failed webhook marks the payment and subscription failed.
+A subscription request creates a pending subscription and a pending payment record. A signed successful webhook activates the subscription, marks the payment successful and restores the provider's monthly quota limit to 10. Previously delivered leads remain counted in the current month so a successful webhook cannot allow more than 10 monthly assignments. A failed webhook marks the payment and subscription failed.
 
 The webhook signature is HMAC-SHA256 over the exact raw request body using \`PAYMENT_WEBHOOK_SECRET\`. The endpoint compares signatures safely. Each payment event ID is stored under a database unique constraint in \`PaymentEvent\`. Duplicate events return a duplicate result and do not reset quota again. Payment event payloads and processing history remain in the database.
 
