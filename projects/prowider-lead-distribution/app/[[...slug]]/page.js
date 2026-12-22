@@ -84,17 +84,17 @@ function RequestService() {
 
   return (
     <section className="page-wrap narrow">
-      <div className="page-heading"><span className="eyebrow">CUSTOMER PORTAL / 01</span><h1>Request a service</h1><p>Tell us what you need. Prowider will find three eligible service providers for your enquiry.</p></div>
+      <div className="page-heading"><span className="eyebrow">CUSTOMER PORTAL / 01</span><h1>Request a service</h1><p>Tell us what you need. Choose a service type for automatic distribution, or submit without one and the enquiry will be saved as pending allocation.</p></div>
       <form className="form-card" onSubmit={submit}>
         <div className="form-grid">
           <label>Customer name<input name="customerName" value={form.customerName} onChange={change} placeholder="Enter your full name" maxLength="100" required /></label>
           <label>Mobile number<input name="mobile" value={form.mobile} onChange={change} placeholder="10-digit mobile number" inputMode="numeric" pattern="[0-9]{10}" maxLength="10" required /></label>
           <label>City<input name="city" value={form.city} onChange={change} placeholder="Your city" maxLength="80" required /></label>
-          <label>Service type<select name="serviceId" value={form.serviceId} onChange={change} required><option value="">Choose a service</option>{SERVICE_OPTIONS.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
+          <label>Service Type (optional)<select name="serviceId" value={form.serviceId} onChange={change}><option value="">Do not select a service</option>{SERVICE_OPTIONS.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
           <label className="full-width">Describe your requirement<textarea name="description" value={form.description} onChange={change} placeholder="Share a few details about the service you need..." rows="5" maxLength="2000" required /></label>
         </div>
         {message && <div className={"notice " + message.type}>{message.text}</div>}
-        <div className="form-footer"><span>Your mobile number can submit one enquiry per service.</span><button className="button button-primary" disabled={busy}>{busy ? "Submitting..." : "Submit enquiry →"}</button></div>
+        <div className="form-footer"><span>The same mobile number may enquire for different services. Without a service selection, allocation stays pending.</span><button className="button button-primary" disabled={busy}>{busy ? "Submitting..." : "Submit enquiry →"}</button></div>
       </form>
     </section>
   );
