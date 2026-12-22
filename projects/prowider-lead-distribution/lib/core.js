@@ -79,7 +79,8 @@ export async function allocateLead(leadId) {
         const usageMap = new Map(usageRows.map((row) => [row.providerId, row.used]));
         const available = (id) => {
           const provider = providerMap.get(id);
-          return Boolean(provider && provider.active && (usageMap.get(id) || 0) < provider.monthlyQuota);
+          const quotaLimit = provider ? Math.min(provider.monthlyQuota, 10) : 0;
+          return Boolean(provider && provider.active && (usageMap.get(id) || 0) < quotaLimit);
         };
 
         const unavailableMandatory = mandatory.filter((id) => !available(id));
@@ -119,7 +120,7 @@ export async function allocateLead(leadId) {
             where: {
               providerId,
               monthKey,
-              used: { lt: providerMap.get(providerId).monthlyQuota }
+              used: { lt: Math.min(providerMap.get(providerId).monthlyQuota, 10) }
             },
             data: { used: { increment: 1 } }
           });
@@ -148,7 +149,13 @@ export async function allocateLead(leadId) {
       }, { isolationLevel: "Serializable", timeout: 15000 });
 
       if (result.status === "DISTRIBUTED" && !result.alreadyAllocated) {
-        await retryNotificationsForLead(leadId);
+        try {
+          await retryNotificationsForLead(leadId);
+        } catch (notificationError) {
+          // The lead and its three assignments are already committed. Leave the notification
+          // log pending so the testing panel can retry it without duplicating assignments.
+          console.error("Notification retry failed after allocation:", notificationError);
+        }
       }
       return result;
     } catch (error) {
@@ -158,17 +165,18 @@ export async function allocateLead(leadId) {
     }
   }
 
-  if (lastError?.code === "P2002") {
-    const existing = await prisma.lead.findUnique({ where: { id: leadId } });
-    if (existing) {
-      await prisma.lead.update({
-        where: { id: leadId },
-        data: { allocationStatus: "PENDING_ALLOCATION", allocationReason: "A concurrent allocation changed database state. Retry this lead from the testing panel." }
-      });
-      return { status: "PENDING_ALLOCATION", leadId, reason: "A concurrent allocation changed database state. Retry this lead from the testing panel." };
-    }
+  const reason = lastError?.code === "P2002"
+    ? "A concurrent database constraint conflict prevented allocation. Retry this lead from the testing panel."
+    : "Allocation could not be completed after safe retries: " + (lastError?.message || "Unknown database error.");
+  try {
+    await prisma.lead.update({
+      where: { id: leadId },
+      data: { allocationStatus: "PENDING_ALLOCATION", allocationReason: reason }
+    });
+    return { status: "PENDING_ALLOCATION", leadId, reason };
+  } catch {
+    throw lastError || new Error("Lead allocation failed.");
   }
-  throw lastError || new Error("Lead allocation failed.");
 }
 
 export async function retryPendingAllocations() {
@@ -370,15 +378,16 @@ export async function getDashboardData(params) {
   const result = await Promise.all(providers.map(async (provider) => {
     const filteredCount = await prisma.leadAssignment.count({ where: { providerId: provider.id, ...assignmentWhere } });
     const used = provider.usage[0]?.used || 0;
+    const monthlyQuota = Math.min(provider.monthlyQuota, 10);
     return {
       id: provider.id,
       name: provider.name,
       active: provider.active,
       services: provider.services.map((row) => row.service.name),
-      monthlyQuota: provider.monthlyQuota,
+      monthlyQuota,
       totalLeadsReceived: provider._count.assignments,
       monthlyUsed: used,
-      remainingQuota: Math.max(0, provider.monthlyQuota - used),
+      remainingQuota: Math.max(0, monthlyQuota - used),
       filteredCount,
       page,
       pageSize,
@@ -420,9 +429,9 @@ export async function getTestingStatus() {
       id: provider.id,
       name: provider.name,
       active: provider.active,
-      quota: provider.monthlyQuota,
+      quota: Math.min(provider.monthlyQuota, 10),
       used: provider.usage[0]?.used || 0,
-      remaining: Math.max(0, provider.monthlyQuota - (provider.usage[0]?.used || 0)),
+      remaining: Math.max(0, Math.min(provider.monthlyQuota, 10) - (provider.usage[0]?.used || 0)),
       subscriptionStatus: provider.subscriptions[0]?.status || "NONE"
     })),
     pending: pending.map((lead) => ({
