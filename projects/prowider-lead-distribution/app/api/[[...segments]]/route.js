@@ -80,17 +80,20 @@ export async function POST(request, context) {
 
   try {
     if (route === "request-service") {
-      const required = ["customerName", "mobile", "city", "serviceId", "description"];
+      const required = ["customerName", "mobile", "city", "description"];
       for (const key of required) {
         if (typeof body[key] !== "string" || !body[key].trim()) return json({ error: key + " is required." }, 400);
       }
       if (!/^[0-9]{10}$/.test(body.mobile.trim())) return json({ error: "Enter a valid 10-digit mobile number." }, 400);
-      if (!["service-1", "service-2", "service-3"].includes(body.serviceId)) return json({ error: "Select a valid service type." }, 400);
+      const serviceId = typeof body.serviceId === "string" && body.serviceId.trim() ? body.serviceId.trim() : null;
+      if (serviceId && !["service-1", "service-2", "service-3"].includes(serviceId)) {
+        return json({ error: "Select Service 1, Service 2 or Service 3, or leave the service type empty." }, 400);
+      }
       if (body.customerName.length > 100 || body.city.length > 80 || body.description.length > 2000) {
         return json({ error: "Please keep the name, city and description within the allowed length." }, 400);
       }
       try {
-        const result = await createEnquiry(body);
+        const result = await createEnquiry({ ...body, serviceId });
         return json({ ok: true, ...result }, 201);
       } catch (error) {
         if (error?.code === "P2002") return json({ error: "This mobile number has already submitted an enquiry for this service." }, 409);
