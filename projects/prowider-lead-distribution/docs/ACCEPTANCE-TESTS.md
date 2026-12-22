@@ -47,7 +47,7 @@ Run these checks against a fresh PostgreSQL database after \`npm run db:push\` a
 ## 6. Subscription and webhook
 
 - Call \`POST /api/subscribe\` with a valid provider ID. Confirm a pending subscription and pending payment record are created.
-- Run the successful-payment test. Confirm the payment becomes successful, the subscription becomes active and the provider's monthly usage resets while the quota remains 10.
+- Run the successful-payment test. Confirm the payment becomes successful, the subscription becomes active and the provider's quota limit becomes 10 while leads already delivered this month remain counted; no provider exceeds 10 assignments in the month.
 - Run the failed-payment test. Confirm the subscription does not become active.
 - Run the duplicate-webhook test. Confirm the second delivery is reported as duplicate and the usage reset is not repeated.
 - Run the invalid-signature test. Expect HTTP 401 and no subscription activation.
