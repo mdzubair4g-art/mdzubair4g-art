@@ -48,7 +48,7 @@ export async function GET(request, context) {
     }
 
     if (route === "health") {
-      await prisma.$queryRaw\`SELECT 1\`;
+      await prisma.$queryRawUnsafe("SELECT 1");
       return json({ ok: true, database: "connected" });
     }
 
