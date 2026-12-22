@@ -310,7 +310,10 @@ export async function processPaymentWebhook(rawBody, signature) {
     }, { isolationLevel: "Serializable", timeout: 10000 });
     return { httpStatus: 200, body: { ok: true, ...result } };
   } catch (error) {
-    if (error?.code === "P2002") return { httpStatus: 200, body: { ok: true, duplicate: true } };
+    if (error?.code === "P2002" || error?.code === "P2034") {
+      const previous = await prisma.paymentEvent.findUnique({ where: { eventId: payload.eventId } });
+      if (previous) return { httpStatus: 200, body: { ok: true, duplicate: true } };
+    }
     if (error.message === "Payment not found.") return { httpStatus: 404, body: { ok: false, error: error.message } };
     throw error;
   }
