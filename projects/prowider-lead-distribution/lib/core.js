@@ -1,12 +1,6 @@
 import { createHmac, timingSafeEqual, randomInt, randomUUID } from "node:crypto";
 import { prisma } from "./db";
 
-const rules = {
-  "service-1": { mandatory: ["provider-1"], candidates: ["provider-2", "provider-3", "provider-4"], optionalCount: 2 },
-  "service-2": { mandatory: ["provider-5"], candidates: ["provider-6", "provider-7", "provider-8"], optionalCount: 2 },
-  "service-3": { mandatory: ["provider-1", "provider-4"], candidates: ["provider-2", "provider-3", "provider-5", "provider-6", "provider-7", "provider-8"], optionalCount: 1 }
-};
-
 export function currentMonthKey(date = new Date()) {
   return date.getUTCFullYear() + "-" + String(date.getUTCMonth() + 1).padStart(2, "0");
 }
@@ -31,7 +25,7 @@ export async function createEnquiry(data) {
       customerName: data.customerName.trim(),
       mobile: data.mobile.trim(),
       city: data.city.trim(),
-      serviceId: data.serviceId,
+      serviceId: data.serviceId || null,
       description: data.description.trim()
     }
   });
@@ -49,13 +43,33 @@ export async function allocateLead(leadId) {
         if (existing === 3) return { status: "DISTRIBUTED", leadId, alreadyAllocated: true };
         if (existing > 0) throw new Error("Allocation integrity check failed: a lead has partial assignments.");
 
-        const rule = rules[lead.serviceId];
-        if (!rule) {
-          await tx.lead.update({ where: { id: leadId }, data: { allocationStatus: "PENDING_ALLOCATION", allocationReason: "No allocation rule exists for this service." } });
-          return { status: "PENDING_ALLOCATION", leadId, reason: "No allocation rule exists for this service." };
+        if (!lead.serviceId) {
+          const reason = "Service type was not selected. The enquiry is saved, but the allocation service cannot be determined.";
+          await tx.lead.update({ where: { id: leadId }, data: { allocationStatus: "PENDING_ALLOCATION", allocationReason: reason } });
+          return { status: "PENDING_ALLOCATION", leadId, reason };
         }
 
-        const allIds = rule.mandatory.concat(rule.candidates);
+        const persistedRules = await tx.allocationRule.findMany({
+          where: { serviceId: lead.serviceId },
+          orderBy: [{ role: "asc" }, { priority: "asc" }]
+        });
+        const mandatory = persistedRules.filter((item) => item.role === "MANDATORY").map((item) => item.providerId);
+        const candidates = persistedRules.filter((item) => item.role === "ROTATION").map((item) => item.providerId);
+        const optionalCount = 3 - mandatory.length;
+        const configuredProviderIds = mandatory.concat(candidates);
+
+        if (
+          mandatory.length < 1 ||
+          optionalCount < 1 ||
+          candidates.length < optionalCount ||
+          configuredProviderIds.length !== new Set(configuredProviderIds).size
+        ) {
+          const reason = "No valid persisted allocation rules exist for this service. No providers were assigned.";
+          await tx.lead.update({ where: { id: leadId }, data: { allocationStatus: "PENDING_ALLOCATION", allocationReason: reason } });
+          return { status: "PENDING_ALLOCATION", leadId, reason };
+        }
+
+        const allIds = configuredProviderIds;
         const providers = await tx.provider.findMany({
           where: { id: { in: allIds }, services: { some: { serviceId: lead.serviceId } } }
         });
@@ -68,7 +82,7 @@ export async function allocateLead(leadId) {
           return Boolean(provider && provider.active && (usageMap.get(id) || 0) < provider.monthlyQuota);
         };
 
-        const unavailableMandatory = rule.mandatory.filter((id) => !available(id));
+        const unavailableMandatory = mandatory.filter((id) => !available(id));
         if (unavailableMandatory.length) {
           const reason = "Mandatory provider unavailable or monthly quota exhausted: " + unavailableMandatory.join(", ") + ". No providers were assigned.";
           await tx.lead.update({ where: { id: leadId }, data: { allocationStatus: "PENDING_ALLOCATION", allocationReason: reason } });
@@ -80,17 +94,17 @@ export async function allocateLead(leadId) {
           create: { serviceId: lead.serviceId, nextIndex: 0 },
           update: {}
         });
-        const start = cursor.nextIndex % rule.candidates.length;
-        const rotated = rule.candidates.slice(start).concat(rule.candidates.slice(0, start));
+        const start = cursor.nextIndex % candidates.length;
+        const rotated = candidates.slice(start).concat(candidates.slice(0, start));
         const eligible = rotated.filter(available);
-        if (eligible.length < rule.optionalCount) {
+        if (eligible.length < optionalCount) {
           const reason = "Not enough active providers with remaining monthly quota. No providers were assigned.";
           await tx.lead.update({ where: { id: leadId }, data: { allocationStatus: "PENDING_ALLOCATION", allocationReason: reason } });
           return { status: "PENDING_ALLOCATION", leadId, reason };
         }
 
-        const optional = eligible.slice(0, rule.optionalCount);
-        const selected = rule.mandatory.concat(optional);
+        const optional = eligible.slice(0, optionalCount);
+        const selected = mandatory.concat(optional);
         if (selected.length !== 3 || new Set(selected).size !== 3) {
           throw new Error("Allocation rule did not produce exactly three unique providers.");
         }
@@ -121,10 +135,10 @@ export async function allocateLead(leadId) {
         });
 
         const lastSelected = optional[optional.length - 1];
-        const lastIndex = rule.candidates.indexOf(lastSelected);
+        const lastIndex = candidates.indexOf(lastSelected);
         await tx.allocationCursor.update({
           where: { serviceId: lead.serviceId },
-          data: { nextIndex: (lastIndex + 1) % rule.candidates.length }
+          data: { nextIndex: (lastIndex + 1) % candidates.length }
         });
         await tx.lead.update({
           where: { id: leadId },
@@ -373,7 +387,7 @@ export async function getDashboardData(params) {
         customerName: assignment.lead.customerName,
         mobile: assignment.lead.mobile,
         city: assignment.lead.city,
-        service: assignment.lead.service.name,
+        service: assignment.lead.service?.name || "Not selected",
         description: assignment.lead.description,
         dateReceived: assignment.assignedAt
       }))
@@ -413,7 +427,7 @@ export async function getTestingStatus() {
     })),
     pending: pending.map((lead) => ({
       id: lead.id, customerName: lead.customerName, mobile: lead.mobile,
-      service: lead.service.name, reason: lead.allocationReason, createdAt: lead.createdAt
+      service: lead.service?.name || "Not selected", reason: lead.allocationReason, createdAt: lead.createdAt
     })),
     notifications: notifications.map((log) => ({
       id: log.id, status: log.status, attempts: log.attempts, error: log.lastError,
