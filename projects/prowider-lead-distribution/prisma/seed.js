@@ -28,6 +28,36 @@ async function main() {
     }
   }
 
+
+  const allocationRules = [
+    ["service-1", "provider-1", "MANDATORY", 1],
+    ["service-1", "provider-2", "ROTATION", 1],
+    ["service-1", "provider-3", "ROTATION", 2],
+    ["service-1", "provider-4", "ROTATION", 3],
+
+    ["service-2", "provider-5", "MANDATORY", 1],
+    ["service-2", "provider-6", "ROTATION", 1],
+    ["service-2", "provider-7", "ROTATION", 2],
+    ["service-2", "provider-8", "ROTATION", 3],
+
+    ["service-3", "provider-1", "MANDATORY", 1],
+    ["service-3", "provider-4", "MANDATORY", 2],
+    ["service-3", "provider-2", "ROTATION", 1],
+    ["service-3", "provider-3", "ROTATION", 2],
+    ["service-3", "provider-5", "ROTATION", 3],
+    ["service-3", "provider-6", "ROTATION", 4],
+    ["service-3", "provider-7", "ROTATION", 5],
+    ["service-3", "provider-8", "ROTATION", 6]
+  ];
+
+  for (const [serviceId, providerId, role, priority] of allocationRules) {
+    await prisma.allocationRule.upsert({
+      where: { serviceId_providerId: { serviceId, providerId } },
+      create: { serviceId, providerId, role, priority },
+      update: { role, priority }
+    });
+  }
+
   for (const serviceId of serviceIds) {
     await prisma.allocationCursor.upsert({
       where: { serviceId },
@@ -36,7 +66,7 @@ async function main() {
     });
   }
 
-  console.log("Seed complete: 3 services, 8 providers, quota 10 each.");
+  console.log("Seed complete: 3 services, 8 providers, all service mappings, persisted allocation rules and quota 10 each.");
 }
 
 main()
